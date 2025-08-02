@@ -1,0 +1,258 @@
+		***This is documentation for StudentAttendance project***
+
+1) We need to add Data base details in application.yml file
+
+2) create entities like student and attendance
+		Student --> StudentId, StudentName, StudentClass, StudentGender
+		Attendance --> attendanceId, attendanceStatus, remarks, createdAt
+		
+3)  Create Repository layer:
+		StudentRepository , AttendanceRepository which extends JpaRepository
+
+
+4)  Now lets create DTO layer
+		Student --> StudentRequestDto , StudentResponseDto
+		Attendance --> AttendanceRequestDto , AttendanceResponseDto
+		ErrorResponseDto
+
+
+5)  Exception layer
+
+	ResourceNotFoundException --> if student or attendance record is missing this exception is thrown
+	
+	DuplicateStudentException --> if same details are filled again this exception is thrown
+	
+	InvalidAttendanceException --> Thrown when attendance breaks a rule
+	
+	GlobalExceptionHandler --> we write exceptions for some methods to handle
+							   Validation errors ( @Valid failures ), Handle missing JSON body, wrong JSON,
+							   Student or Attendance not found, 
+							   Duplicate student entry, Invalid attendance (two punches in same day, etc.)
+	
+
+
+6) We write Mapper class --> mapping between Entity & DTO
+
+	StudentMapper
+		write method to [DTO ➜ Entity (for saving)]
+		write method to [Entity ➜ DTO (for response)]
+		write method to Update existing entity with new data (for PUT/PATCH)
+	AttendanceMapper
+		DTO ➜ Entity (needs Student already fetched)
+		Entity ➜ DTO (for response)
+		Update existing attendance record (if needed)
+
+
+7) we need to write code to get all students from database.
+		In StudentService --> getAllStudents(); //Declaration
+		in StudentServiceImpl --> write code // Defination
+								  Get All the STUDENTS from studentRepository
+								  Create a empty list for DTO
+								  use mapper to convert the STUDENTS into DTO
+			          It takes raw students and gives you clean DTO students
+	    In StudentController --> get the method from service class and return ResponseEntity
+				      						  
+
+8) We write code to create a student details
+      In StudentService --> createStudent()
+      StudentRepository --> 
+      create custom method in repository to find existing student & class
+      In StudnetServiceImpl --> Here is the flow of students
+      Input: StudentRequestDto
+  					↓
+		Check for duplicates in database
+ 					 ↓
+		If duplicate exists → Throw DuplicateStudentException
+  					↓
+		If no duplicate → Convert DTO to Entity
+  					↓
+		Save Entity to database (gets ID automatically)
+  					↓
+		Convert saved Entity to ResponseDTO
+  					↓
+		Output: StudentResponseDto
+		StudentController --> get the method from service class and return ResponseEntity
+
+
+9) Now we write Method for Get element by Student ID
+	In StudentService --> getStudentById()
+	In StudentServiceImpl -->
+			Input: studentId (Long)
+  					↓
+		Search in database using repository.findById()
+  					↓
+				Student Found? 
+ 		 ├── YES → Extract from Optional → Convert to DTO → Return
+  		 └── NO → Throw ResourceNotFoundException
+    In controller --> get the method from service class and return ResponseEntity
+    
+    
+10) We need to create method for update element by id
+	In StudentService --> updateStudentById
+	In StudentServiceImpl -->
+	Input: studentId + StudentRequestDto with new values
+  							↓
+		Find existing student by ID (throw exception if not found)
+  							↓
+		Update existing student object using StudentMapper.updateEntity()
+  							↓
+		Save updated student to database
+  							↓
+		Convert to ResponseDto and return
+	In StudentController--> get the method from service class and return ResponseEntity
+
+
+
+11) We need to create method to delete student details by id
+	In StudentService --> deleteStudentById
+	In StudentServieImpl --> by using repository layer delete by id
+	
+	
+	
+Attendance:
+
+12) Now we need to mark the attendance
+	In AttendanceRepository-->
+		Add findByStudentAndCreatedAtBetween() to Find attendance for a student between two dates
+	In AttendanceService --> markAttendance()
+	In AttendanceServiceImpl -->
+		Search for student using studentRepository.findById(studentId)
+  									↓
+		Student Found? 
+  			├── NO → Throw ResourceNotFoundException("Student not found")
+  			└── YES 
+  									↓
+Check if attendance already marked today using attendanceRepository.findByStudentAndCreatedAtBetween()
+  									↓
+				Attendance Already Marked Today?
+  			├── YES → Throw InvalidAttendanceException("Already marked today")
+  			└── NO 
+  									↓
+		Convert DTO to Entity using AttendanceMapper.toEntity()
+  									↓
+		Save attendance to database using attendanceRepository.save()
+  									↓
+		Convert saved entity to DTO using AttendanceMapper.toResponseDto()
+  									↓
+					Return: AttendanceResponseDto
+	In AttendanceController --> get the method from service class and return AttendanceResponseDto
+	
+	
+13) get all the details of Student's Attendance
+	In AttendanceService --> getAllAttendances()
+	In AttendanceService Impl -->
+			Get all attendance records using attendanceRepository.findAll()
+  										↓
+		Convert each Attendance entity to AttendanceResponseDto using stream + mapper
+  										↓
+							Collect all DTOs into List
+  										↓
+						Return: List<AttendanceResponseDto>
+	In AttendanceController --> form attendanceService return List of Attendances
+	
+	
+14) Now we will getAttendanceById
+	In AttendanceService --> getAttendanceById()
+	In AttendanceServiceImpl --> 
+		Input: attendanceId (Long)
+  					↓
+		Search in database using attendanceRepository.findById(attendanceId)
+  					↓
+			Attendance Found?
+  			├── YES → Extract from Optional → Convert to DTO 
+  						using AttendanceMapper.toResponseDto() → Return
+  			└── NO → Throw ResourceNotFoundException("Attendance with ID X not found")
+  	In AttendanceController --> from service class return the attendance details by id
+	
+
+15) Get details of attendance with student id
+	AttendanceRepository --> Find details of attendance for a particular student 
+							 which is latest updated of attendance status
+	AttendanceService --> 
+	AttendanceServiceImpl --> 
+				Input: studentId (Long)
+  							↓
+	Step 1: Search for student using studentRepository.findById(studentId)
+  							↓
+					Student Found?
+  			├── NO → Throw ResourceNotFoundException("Student not found")
+  			└── YES 
+  							↓
+			Step 2: Get all attendances for this student
+ 						using attendanceRepository.findByStudentOrderByCreatedAtDesc()
+  							↓
+			Convert each Attendance entity to AttendanceResponseDto using stream + mapper
+  							↓
+				Collect all DTOs into List (ordered by date - newest first)
+				  			↓
+				Return: List<AttendanceResponseDto>
+	AttendanceController --> 
+
+
+16) Update the Attendance Details with Attendance Id
+	AttendanceService --> updateAttendanceById()
+	AttendanceServiceImpl -->
+		Input: attendanceId (Long) + AttendanceRequestDto (new values)
+  								↓
+			Find existing attendance using attendanceRepository.findById(attendanceId)
+  								↓
+						Attendance Found?
+  				├── NO → Throw ResourceNotFoundException("Attendance with ID X not found")
+  				└── YES 
+  								↓
+		Update existing attendance using AttendanceMapper.updateEntity(newData, existingAttendance)
+  								↓
+					Save updated attendance using attendanceRepository.save()
+  								↓
+				Convert updated entity to DTO using AttendanceMapper.toResponseDto()
+  								↓
+							Return: AttendanceResponseDto
+	AttendanceController--> get updateAttendanceById method and return AttendaceResponseDto
+	
+	
+17) Delete the attendance details with attendance id
+	AttendanceService --> deleteAttendanceById
+	AttendanceServiceImpl -->
+					Input: attendanceId (Long)
+  							↓
+				Check if attendance exists using attendanceRepository.findById(attendanceId)
+  							↓
+						Attendance Found?
+  					├── NO → Throw ResourceNotFoundException("Attendance with ID X not found")
+  					└── YES 
+  							↓
+				Delete attendance using attendanceRepository.deleteById(attendanceId)
+  							↓
+				Return: void (nothing returned, but deletion successful)
+		
+	
+
+18) Get list of all student names who have attendance on a specific date (like: 2025-07-26)
+	In AttendanceRepository --> findStudentNamesByAttendanceDate()
+	In AttendanceService --> getStudentNamesByDate(LocalDate date)
+	In AttendanceServiceImpl -->
+		User sends date	/api/attendance/student-names-by-date?date=2025-07-26
+									↓
+		Service calls repository which Uses JPQL to fetch student names for that date
+									↓
+				Repository fetches names and Returns list of names
+									↓
+				from repository it throws "List" to service
+									↓
+				from service it throws to controller
+									↓
+				Controller returns names to frontend/Postman as JSON array
+
+
+
+
+
+
+
+
+
+
+
+
+
+
